@@ -8,6 +8,14 @@
 // =====================================================================
 const PREFS_KEY = 'astra_ai_prefs'
 const PROVIDERS = ['local', 'http-llm']
+let scopedPrefs = null
+
+// 课程数据库模式下偏好随同一事务保存；浏览器 Mock 仍使用原 localStorage。
+function withPreferences(prefs, fn) {
+  const previous = scopedPrefs
+  scopedPrefs = prefs
+  try { return fn() } finally { scopedPrefs = previous }
+}
 
 function readEnv(name, fallback) {
   try {
@@ -21,6 +29,7 @@ function readEnv(name, fallback) {
 }
 
 function readPrefs() {
+  if (scopedPrefs) return Object.assign({}, scopedPrefs.value)
   try {
     if (typeof localStorage !== 'undefined') {
       const raw = localStorage.getItem(PREFS_KEY)
@@ -35,6 +44,7 @@ function readPrefs() {
 }
 
 function writePrefs(prefs) {
+  if (scopedPrefs) { scopedPrefs.value = prefs; return true }
   try {
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem(PREFS_KEY, JSON.stringify(prefs))
@@ -117,6 +127,7 @@ function resetRuntime() {
 }
 
 module.exports = {
+  withPreferences,
   PREFS_KEY,
   PROVIDERS,
   getConfig,

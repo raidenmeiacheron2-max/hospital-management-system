@@ -6,7 +6,7 @@
           <el-button type="primary" icon="el-icon-plus" @click="openDialog">新增角色</el-button>
         </div>
         <div class="toolbar-right">
-          <span class="text-muted" style="font-size: 12px">纯前端权限仅用于界面演示，不具备真实安全控制能力</span>
+          <span class="text-muted" style="font-size: 12px">课程角色仅供虚构数据演示，不适用于真实医院的权限管理。</span>
         </div>
       </div>
 

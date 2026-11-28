@@ -1,0 +1,4 @@
+# Keep Office archives and PDFs byte-identical across Windows and Unix checkouts.
+*.docx binary
+*.pdf binary
+*.pptx binary

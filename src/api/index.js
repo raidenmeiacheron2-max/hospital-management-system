@@ -5,7 +5,9 @@ import { getToken } from '@/utils/auth'
 // ---------- auth ----------
 export const apiLogin = (data) => request.post('/auth/login', data)
 export const apiLogout = () => request.post('/auth/logout')
-export const apiGetProfile = () => request.get('/auth/profile', { params: { token: getToken() } })
+export const apiGetProfile = () => window.ASTRA_DATA_MODE === 'sqlite'
+  ? request.get('/auth/profile') // 服务端只接受请求头，不把会话写入 URL。
+  : request.get('/auth/profile', { params: { token: getToken() } })
 
 // ---------- dashboard ----------
 export const apiStats = () => request.get('/dashboard/stats')

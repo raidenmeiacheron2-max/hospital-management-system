@@ -1,14 +1,11 @@
 // =====================================================================
-// Mock.js 拦截层：把 HTTP 请求路由到统一数据层 db.js
+// 两种传输共用业务路由：浏览器 Mock.js / 本机 SQLite HTTP 服务
 // - 模拟网络延迟；所有变更由 db 校验成功后才持久化
 // - 请求头 x-mock-fail: 1 时模拟服务失败（不落库），用于验证失败安全
 // =====================================================================
-import Mock from 'mockjs'
-import db from './db'
-import aiService from '@/ai'
-import { centsToYuan } from '@/utils/money'
-
-Mock.setup({ timeout: '80-260' })
+const db = require('./db')
+const aiService = require('../ai')
+const { centsToYuan } = require('../utils/money.js')
 
 const wrap = (data) => ({ code: 200, msg: 'success', data })
 const wrapErr = (msg) => ({ code: 500, msg: msg || '操作失败' })
@@ -135,8 +132,6 @@ function withPaging(result) {
   return { list: result.list, total: result.total }
 }
 
-const base = (process.env.VUE_APP_BASE_API || '/api').replace(/\/$/, '')
-
 // ===== B2：演示级 API 权限校验（Mock 层）=====
 // 说明：角色来自当前登录会话（token→员工→角色），不读取客户端传入的 role 参数，
 // 因此不能通过修改前端参数获得更高权限。纯前端 Mock，仅演示，不构成真实后端安全隔离。
@@ -153,13 +148,13 @@ function domainOf(path) {
   return null
 }
 
-function apiGuard(options) {
+function apiGuard(options, browserSession) {
   const url = (options && options.url) || ''
   const path = url.replace(/\?.*$/, '')
   const domain = domainOf(path)
   if (!domain) return null
   let actor = db.getCurrentActor()
-  if (!actor || !actor.id) {
+  if (browserSession && (!actor || !actor.id)) {
     try {
       if (typeof localStorage !== 'undefined') {
         const t = localStorage.getItem('astra_hospital_token')
@@ -178,18 +173,19 @@ function apiGuard(options) {
   return null
 }
 
-const rawMock = Mock.mock.bind(Mock)
-function guardedMock(re, method, handler) {
-  return rawMock(re, method, function (options) {
-    const deny = apiGuard(options)
-    if (deny) return deny
-    return handler(options)
-  })
-}
-
-function registerMock() {
-  db.load()
-  refreshMaps()
+function registerRoutes(register, base, browserSession = false) {
+  base = base.replace(/\/$/, '')
+  if (browserSession) db.load()
+  function guardedMock(re, method, handler) {
+    register(re, method, (options) => {
+      // SQLite 服务已按服务端会话和具体菜单授权；Mock 保留原分域检查。
+      const deny = browserSession && apiGuard(options, true)
+      if (deny) return deny
+      try { return handler(options) } finally {
+        if (!browserSession) Object.keys(maps).forEach(k => { delete maps[k] })
+      }
+    })
+  }
 
   // ---------- 认证 ----------
   guardedMock(new RegExp(`^${base}/auth/login$`), 'post', (options) =>
@@ -432,6 +428,7 @@ function registerMock() {
   // ---------- 药品 / 医技 / 收费项目 / 批次库存 ----------
   const simpleCrud = (name, filtersFn, enrichFn) => {
     guardedMock(new RegExp(`^${base}/${name}(\\?.*)?$`), 'get', (options) => {
+      if (enrichFn) refreshMaps()
       const q = parseQuery(options.url)
       const filters = filtersFn(q)
       const r = db.query(name === 'exam-items' ? 'examItems' : name === 'fee-items' ? 'feeItems' : name, { filters, page: q.page, size: q.size, sortBy: 'code', sortOrder: 'asc' })
@@ -667,4 +664,4 @@ function registerMock() {
   })
 }
 
-export default registerMock
+module.exports = registerRoutes

@@ -15,6 +15,22 @@ const BACKUP_KEY_PREFIX = STORAGE_KEY + '_backup_v'
 let state = null
 // 当前操作人（结构化审计记录真实操作人/角色）
 let currentActor = null
+let passwordCheck = null
+
+// 服务端一次同步事务使用一个从 SQLite 读取的业务状态。返回时（含异常）解除绑定，
+// 不继承其他用户的身份；SQL 提交由调用者统一执行，业务函数中的 persist 不会提前落盘。
+function withTransactionState(snapshot, check, fn) {
+  const previous = [state, currentActor, passwordCheck]
+  state = snapshot
+  currentActor = null
+  passwordCheck = check
+  try {
+    const result = fn()
+    return { result, state }
+  } finally {
+    ;[state, currentActor, passwordCheck] = previous
+  }
+}
 
 function safeGet() {
   try {
@@ -239,7 +255,7 @@ function load() {
 
 function persist() {
   state.savedAt = now()
-  safeSet(JSON.stringify(state))
+  if (!passwordCheck) safeSet(JSON.stringify(state))
 }
 
 function requireState() {
@@ -469,7 +485,7 @@ function login(account, password) {
   const staff = all('staff').find((s) => s.loginAccount === account)
   if (!staff) return fail('账号不存在')
   if (!staff.enabled) return fail('账号已被停用，请联系管理员')
-  if (staff.password !== password) return fail('密码错误')
+  if (!(passwordCheck ? passwordCheck(password, staff.password) : staff.password === password)) return fail('密码错误')
   staff.lastLoginAt = now()
   persist()
   setCurrentActor({ id: staff.id, name: staff.name, role: staff.role, code: staff.code })
@@ -867,12 +883,14 @@ function createRegistration(input) {
   requireState()
   const p = input || {}
   if (!p.patientId) return fail('请选择患者')
+  if (!find('patients', p.patientId)) return fail('患者档案不存在')
   if (!p.departmentId) return fail('请选择科室')
   if (!p.doctorId) return fail('请选择医生')
   if (!validDate(p.date)) return fail('请选择就诊日期')
   if (!['上午', '下午'].includes(p.period)) return fail('请选择时段')
   const sched = all('schedules').find((x) => x.doctorId === p.doctorId && x.date === p.date && x.period === p.period)
   if (!sched) return fail('所选医生在该日期时段没有排班，请重新选择')
+  if (sched.departmentId !== p.departmentId) return fail('所选科室与出诊排班不符')
   const regCount = all('registrations').filter((x) => x.doctorId === p.doctorId && x.date === p.date && x.period === p.period && x.regStatus !== '已退号').length
   if (regCount >= sched.limit) return fail('该医生该时段号源已满')
 
@@ -957,6 +975,7 @@ function normalizeVisitItems(prescriptions, exams) {
   const eItems = []
   for (const it of exams || []) {
     if (!it.examItemId) return { error: '请选择医技项目' }
+    if (eItems.some((line) => line.examItemId === it.examItemId)) return { error: '同次接诊的同一医技项目请合并数量' }
     const exam = find('examItems', it.examItemId)
     if (!exam) return { error: '医技项目不存在' }
     if (!isPosInt(it.qty)) return { error: '项目数量须为正整数' }
@@ -1027,6 +1046,9 @@ function updateVisit(id, patch) {
   const exams = p.exams !== undefined ? p.exams : row.exams
   const items = normalizeVisitItems(prescriptions, exams)
   if (items.error) return fail(items.error)
+  if ((row.reports || []).some((report) => !items.eItems.some((e) => e.examItemId === report.examItemId))) {
+    return fail('不能移除已有报告的医技申请')
+  }
 
   row.prescriptions = items.pItems
   row.exams = items.eItems
@@ -1037,7 +1059,8 @@ function updateVisit(id, patch) {
   row.diagnosis = p.diagnosis !== undefined ? p.diagnosis : row.diagnosis
   row.advice = p.advice !== undefined ? p.advice : row.advice
   row.dispenseStatus = items.pItems.length ? (row.dispenseStatus === '—' ? '未发药' : row.dispenseStatus) : '—'
-  row.reportStatus = items.eItems.length ? (row.reportStatus === '—' ? '待报告' : row.reportStatus) : '—'
+  const issued = (row.reports || []).length
+  row.reportStatus = !items.eItems.length ? '—' : !issued ? '待报告' : issued === items.eItems.length ? '已出报告' : '部分出报告'
 
   const reg = find('registrations', row.regId)
   if (reg) reg.regStatus = row.visitStatus === '已完成' ? '已完成' : '待分诊'
@@ -1517,15 +1540,14 @@ function dispenseVisit(id) {
   if (!(row.prescriptions || []).length) return fail('该接诊没有处方明细')
   if (row.chargeStatus !== '已收费') return fail('请先完成门诊收费')
   if (row.dispenseStatus === '已发药') return fail('处方已发药，不能重复发药')
+  const required = new Map()
   for (const it of row.prescriptions) {
     const med = find('medicines', it.medicineId)
     if (!med) return fail(`药品 ${it.medicineName} 不存在`)
-    if (med.stock < it.qty) return fail(`药品 ${it.medicineName} 库存不足`)
+    required.set(med, (required.get(med) || 0) + it.qty)
+    if (med.stock < required.get(med)) return fail(`药品 ${it.medicineName} 库存不足`)
   }
-  for (const it of row.prescriptions) {
-    const med = find('medicines', it.medicineId)
-    med.stock = med.stock - it.qty
-  }
+  for (const [med, qty] of required) med.stock -= qty
   row.dispenseStatus = '已发药'
   persist()
   addLog('系统管理员', '处方发药', `接诊 ${row.code}`)
@@ -2143,6 +2165,7 @@ function patientTimeline(patientId) {
 
 // =====================================================================
 module.exports = {
+  withTransactionState,
   STORAGE_KEY,
   CURRENT_VERSION,
   demoToday: () => (requireState(), state.demoToday),

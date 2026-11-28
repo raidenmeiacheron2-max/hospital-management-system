@@ -96,7 +96,7 @@ export default {
   },
   methods: {
     buildParams() {
-      const p = { page: this.query.page, size: this.query.size }
+      const p = { page: this.query.page, size: this.query.size, hasExams: 1 }
       if (this.filters.patientName) p.patientName = this.filters.patientName
       return p
     },
@@ -104,8 +104,8 @@ export default {
       this.loading = true
       try {
         const res = await apiListVisits(this.buildParams())
-        this.list = res.list.filter((v) => (v.exams || []).length > 0)
-        this.total = this.list.length
+        this.list = res.list
+        this.total = res.total
       } finally {
         this.loading = false
       }

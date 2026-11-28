@@ -5,11 +5,18 @@ import store from './store'
 import ElementUI from 'element-ui'
 import 'element-ui/lib/theme-chalk/index.css'
 import './styles/index.scss'
-import registerMock from './mock'
 import { hasMenu } from './utils/perm'
 
-// Mock 拦截必须在业务请求发出前注册
-registerMock()
+// SQLite 模式使用同源 HTTP API；两种模式绝不同时写入或自动导入对方的数据。
+if (window.ASTRA_DATA_MODE === 'mock') {
+  const Mock = require('mockjs')
+  Mock.setup({ timeout: '80-260' })
+  require('./mock')(Mock.mock.bind(Mock), process.env.VUE_APP_BASE_API || '/api', true)
+} else if (window.ASTRA_DATA_MODE !== 'sqlite') {
+  // 配置脚本加载失败时不要静默退回假数据，以免误把 Mock 结果作为数据库验收。
+  document.getElementById('app').textContent = '数据模式配置未加载，请刷新页面或重新构建前端。'
+  throw new Error('runtime-config.js 未提供有效的数据模式')
+}
 
 Vue.use(ElementUI, { size: 'medium' })
 Vue.config.productionTip = false

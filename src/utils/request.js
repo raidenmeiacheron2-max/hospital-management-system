@@ -40,6 +40,10 @@ service.interceptors.response.use(
     return res
   },
   (error) => {
+    if (error.response && error.response.status === 401) {
+      clearToken()
+      if (window.location.hash.indexOf('#/login') === -1) window.location.hash = '#/login'
+    }
     const msg =
       (error.response && error.response.data && error.response.data.msg) ||
       error.message ||

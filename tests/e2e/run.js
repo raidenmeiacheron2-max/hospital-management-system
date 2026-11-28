@@ -12,14 +12,14 @@ const os = require('os')
 const { spawn } = require('child_process')
 const puppeteer = require('puppeteer-core')
 
-const BASE = 'http://localhost:8080'
-const SHOTS = path.join(__dirname, 'shots')
+const BASE = process.env.E2E_BASE || 'http://localhost:8080'
+const SHOTS = process.env.E2E_SHOTS || path.join(__dirname, 'shots')
 fs.mkdirSync(SHOTS, { recursive: true })
 
 const EDGE = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe'
 const EDGE2 = 'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe'
 const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
-const CDP_PORT = 9333
+const CDP_PORT = Number(process.env.E2E_CDP_PORT || 9333)
 
 let passed = 0
 let failed = 0

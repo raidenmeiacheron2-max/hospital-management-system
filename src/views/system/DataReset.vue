@@ -3,9 +3,7 @@
     <div class="panel-card">
       <h3 class="panel-title">演示数据重置</h3>
       <p class="desc">
-        本系统为纯前端演示项目，所有患者与业务数据均为虚构演示数据，变更保存在浏览器 localStorage
-        中。点击下方按钮可将全部数据恢复为初始演示状态（版本标记与安全的重新播种逻辑见
-        <code>src/mock/db.js</code>）。
+        本系统仅使用虚构数据。{{ databaseMode ? '当前连接本机 SQLite 数据库，重置会影响连接此库的所有演示账号，不影响独立浏览器 Mock 数据。' : '当前为浏览器 Mock 模式，重置仅影响本浏览器的演示数据，不影响 SQLite。' }}
       </p>
       <div class="danger-zone">
         <div class="dz-info">
@@ -17,8 +15,8 @@
       <div class="storage-info">
         <h4>本地存储信息</h4>
         <el-descriptions :column="1" border size="medium">
-          <el-descriptions-item label="存储键">{{ storageKey }}</el-descriptions-item>
-          <el-descriptions-item label="数据版本">{{ version }}</el-descriptions-item>
+          <el-descriptions-item label="存储方式">{{ storageKey }}</el-descriptions-item>
+          <el-descriptions-item label="业务数据版本">{{ version }}</el-descriptions-item>
           <el-descriptions-item label="当前状态">{{ storageState }}</el-descriptions-item>
         </el-descriptions>
       </div>
@@ -36,8 +34,9 @@ export default {
   data() {
     return {
       resetting: false,
-      storageKey: STORAGE_KEY,
-      version: 2,
+      databaseMode: window.ASTRA_DATA_MODE === 'sqlite',
+      storageKey: window.ASTRA_DATA_MODE === 'sqlite' ? '服务器上的 SQLite 文件' : STORAGE_KEY,
+      version: 5,
       storageState: ''
     }
   },
@@ -46,6 +45,7 @@ export default {
   },
   methods: {
     refreshState() {
+      if (this.databaseMode) { this.storageState = 'SQLite 模式（重置前请先备份数据库文件）'; return }
       try {
         const raw = localStorage.getItem(STORAGE_KEY)
         if (!raw) {

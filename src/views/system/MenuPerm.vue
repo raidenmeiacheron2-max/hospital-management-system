@@ -8,7 +8,7 @@
           </el-select>
         </el-form-item>
       </el-form>
-      <div class="perm-note">勾选该角色可见的菜单（纯前端界面演示，不构成真实权限控制）</div>
+      <div class="perm-note">勾选该角色可见的菜单。课程数据库模式还会校验服务端接口权限；独立 Mock 模式仅用于演示。</div>
       <el-tree
         ref="tree"
         :data="menus"

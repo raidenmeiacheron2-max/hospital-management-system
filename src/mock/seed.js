@@ -162,6 +162,9 @@ function buildSeed() {
     sched('s9', 'dep7', dt, '上午', 60)
   })
 
+  // 历史挂号 r9 的实际出诊时段；保留原挂号、诊疗日期及关联编号。
+  sched('s2', 'dep1', '2026-08-23', '下午', 30)
+
   // 挂号记录
   const registrations = [
     { id: 'r0', code: 'REG1787448338041', patientId: 'p1', departmentId: 'dep1', doctorId: 's0', date: '2026-08-23', period: '上午', feeCents: 1500, regStatus: '待分诊', payStatus: '已缴费', visitId: '', createdAt: '2026-08-23 07:58' },
@@ -413,7 +416,7 @@ function buildSeed() {
       registrations: 21,
       visits: 13,
       feeRecords: 31,
-      schedules: 153,
+      schedules: schedules.length,
       admissions: 4,
       orders: 6,
       settlements: 1,
